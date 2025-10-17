@@ -15,6 +15,14 @@ from queue import Queue
 from threading import Event
 import ssl
 import datetime
+from typing import Any, Dict
+
+try:
+    # When running as a package
+    from .google_docs_writer import ensure_document, append_hotjar_report
+except Exception:
+    # When running this file directly
+    from google_docs_writer import ensure_document, append_hotjar_report
 
 sys.stdout.reconfigure(line_buffering=True)
 
@@ -274,6 +282,60 @@ def render_on_ui():
         print(f"No latest message found")
         return jsonify({"error": str(e)}), 500
 
+
+@app.route('/api/hotjar-to-doc', methods=['POST'])
+def hotjar_to_doc():
+    """Accept Hotjar JSON or fetch from URL and append to a Google Doc.
+
+    Request JSON fields:
+    - doc_id: existing Google Doc ID (optional)
+    - doc_title: title to create a new doc if doc_id not provided
+    - heading: optional heading line
+    - hotjar_data: arbitrary JSON payload
+    - hotjar_url: URL to fetch JSON from (optional)
+    - hotjar_token: optional bearer token for fetching
+    """
+    try:
+        data: Dict[str, Any] = request.get_json(force=True, silent=False) or {}
+
+        doc_id = data.get('doc_id')
+        doc_title = data.get('doc_title')
+        heading = data.get('heading')
+        hotjar_data = data.get('hotjar_data')
+        hotjar_url = data.get('hotjar_url') or os.getenv('HOTJAR_SERVICE_URL')
+        hotjar_token = data.get('hotjar_token') or os.getenv('HOTJAR_BEARER_TOKEN')
+
+        if not hotjar_data and not hotjar_url:
+            return jsonify({"error": "Provide either hotjar_data or hotjar_url"}), 400
+
+        # Optionally fetch Hotjar JSON from a URL
+        if not hotjar_data and hotjar_url:
+            headers = {}
+            if hotjar_token:
+                headers['Authorization'] = f"Bearer {hotjar_token}"
+            resp = requests.get(hotjar_url, headers=headers, timeout=30)
+            if resp.status_code >= 400:
+                return jsonify({"error": f"Failed to fetch hotjar_url: {resp.status_code}", "body": resp.text}), resp.status_code
+            try:
+                hotjar_data = resp.json()
+            except Exception:
+                return jsonify({"error": "hotjar_url did not return JSON"}), 400
+
+        # Ensure document exists or create a new one
+        doc_id, created = ensure_document(doc_id, doc_title)
+
+        # Append formatted report
+        result = append_hotjar_report(doc_id, hotjar_data, heading)
+
+        return jsonify({
+            "ok": True,
+            "doc_id": doc_id,
+            "doc_url": f"https://docs.google.com/document/d/{doc_id}",
+            "created_new": created,
+            "result": result,
+        })
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 @app.route('/api/messages/stream', methods=['GET'])
 def stream_messages():
