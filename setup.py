@@ -42,7 +42,11 @@ setup(
         "mcp",
         "python-dotenv",
         "flask-cors",
-        "pymongo"
+        "pymongo",
+        "google-api-python-client",
+        "google-auth",
+        "google-auth-httplib2",
+        "google-auth-oauthlib",
     ],
     extras_require={
         "langchain": ["langchain-core", "langchain-anthropic"],

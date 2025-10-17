@@ -7,3 +7,7 @@ anthropic
 python-dotenv
 flask-cors
 pymongo
+google-api-python-client
+google-auth
+google-auth-httplib2
+google-auth-oauthlib
